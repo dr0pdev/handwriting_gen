@@ -1,31 +1,82 @@
 {% extends "base.html" %}
-{% block title %}Sign up · Handwriting Studio{% endblock %}
-{% block content %}
-<div class="mx-auto max-w-sm">
-  <h1 class="text-2xl font-semibold tracking-tight mb-1">Create your account</h1>
-  <p class="text-sm text-neutral-500 mb-6">Upload your handwriting and turn any text into full pages in your style.</p>
+{% block title %}Sign up · ScriptForge{% endblock %}
 
-  {% if error %}
-  <div class="mb-4 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{{ error }}</div>
-  {% endif %}
-
-  <form method="post" action="/signup" class="space-y-4 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm">
-    <div>
-      <label class="block text-sm font-medium mb-1">Email</label>
-      <input name="email" type="email" required value="{{ email or '' }}"
-             class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none" />
+{% block body %}
+<div class="auth-shell">
+  <div class="auth-card">
+    <div class="auth-card-head">
+      <div class="auth-logo">Script<em>Forge</em></div>
+      <div class="auth-subtitle">create your account to get started</div>
     </div>
-    <div>
-      <label class="block text-sm font-medium mb-1">Password</label>
-      <input name="password" type="password" required minlength="8"
-             class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none" />
-      <p class="mt-1 text-xs text-neutral-400">At least 8 characters.</p>
-    </div>
-    <button class="w-full rounded-lg bg-neutral-900 px-3 py-2 text-sm font-medium text-white hover:bg-neutral-700">Sign up</button>
-  </form>
 
-  <p class="mt-4 text-center text-sm text-neutral-500">
-    Already have an account? <a href="/login" class="font-medium text-neutral-900 hover:underline">Log in</a>
-  </p>
+    <div class="auth-body">
+      {% if error %}
+      <div class="server-err">
+        <i class="ti ti-alert-circle" style="font-size:13px" aria-hidden="true"></i>
+        {{ error }}
+      </div>
+      {% endif %}
+
+      <form method="post" action="/signup">
+        <div class="field">
+          <label for="signupEmail">email</label>
+          <div class="input-wrap">
+            <input type="email" name="email" id="signupEmail"
+                   placeholder="you@example.com"
+                   autocomplete="email" value="{{ email or '' }}" required>
+            <i class="ti ti-mail icon" aria-hidden="true"></i>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="signupPw">password</label>
+          <div class="input-wrap">
+            <input type="password" name="password" id="signupPw"
+                   placeholder="min. 8 characters"
+                   autocomplete="new-password" minlength="8"
+                   oninput="checkStrength()" required>
+            <i class="ti ti-eye icon toggle-pw" id="signupPwToggle"
+               onclick="togglePw('signupPw','signupPwToggle')"
+               aria-label="Toggle password visibility"></i>
+          </div>
+          <div class="pw-strength" id="pwStrength"></div>
+        </div>
+
+        <button type="submit" class="submit-btn">Create account &nbsp;→</button>
+      </form>
+
+      <div class="auth-divider">or</div>
+      <div class="auth-hint">
+        already have an account? <a href="/login">log in</a>
+      </div>
+    </div>
+  </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function togglePw(inputId, iconId) {
+  const input = document.getElementById(inputId);
+  const icon  = document.getElementById(iconId);
+  const show  = input.type === 'password';
+  input.type  = show ? 'text' : 'password';
+  icon.className = (show ? 'ti ti-eye-off' : 'ti ti-eye') + ' icon toggle-pw';
+}
+
+function checkStrength() {
+  const pw  = document.getElementById('signupPw').value;
+  const bar = document.getElementById('pwStrength');
+  let score = 0;
+  if (pw.length >= 8)  score++;
+  if (pw.length >= 12) score++;
+  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++;
+  if (/[0-9]/.test(pw)) score++;
+  if (/[^a-zA-Z0-9]/.test(pw)) score++;
+  const colors = ['', '#f87171', '#e8a87c', '#e8a87c', '#4ade80', '#4ade80'];
+  const widths  = ['0%', '25%', '45%', '65%', '85%', '100%'];
+  bar.style.width      = pw.length ? widths[Math.min(score, 5)] : '0%';
+  bar.style.background = colors[Math.min(score, 5)];
+}
+</script>
 {% endblock %}

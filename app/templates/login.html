@@ -1,30 +1,64 @@
 {% extends "base.html" %}
-{% block title %}Log in · Handwriting Studio{% endblock %}
-{% block content %}
-<div class="mx-auto max-w-sm">
-  <h1 class="text-2xl font-semibold tracking-tight mb-1">Welcome back</h1>
-  <p class="text-sm text-neutral-500 mb-6">Log in to generate handwriting in your own style.</p>
+{% block title %}Log in · ScriptForge{% endblock %}
 
-  {% if error %}
-  <div class="mb-4 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{{ error }}</div>
-  {% endif %}
-
-  <form method="post" action="/login" class="space-y-4 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm">
-    <div>
-      <label class="block text-sm font-medium mb-1">Email</label>
-      <input name="email" type="email" required value="{{ email or '' }}"
-             class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none" />
+{% block body %}
+<div class="auth-shell">
+  <div class="auth-card">
+    <div class="auth-card-head">
+      <div class="auth-logo">Script<em>Forge</em></div>
+      <div class="auth-subtitle">welcome back — log in to continue</div>
     </div>
-    <div>
-      <label class="block text-sm font-medium mb-1">Password</label>
-      <input name="password" type="password" required
-             class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none" />
-    </div>
-    <button class="w-full rounded-lg bg-neutral-900 px-3 py-2 text-sm font-medium text-white hover:bg-neutral-700">Log in</button>
-  </form>
 
-  <p class="mt-4 text-center text-sm text-neutral-500">
-    No account? <a href="/signup" class="font-medium text-neutral-900 hover:underline">Sign up</a>
-  </p>
+    <div class="auth-body">
+      {% if error %}
+      <div class="server-err">
+        <i class="ti ti-alert-circle" style="font-size:13px" aria-hidden="true"></i>
+        {{ error }}
+      </div>
+      {% endif %}
+
+      <form method="post" action="/login">
+        <div class="field">
+          <label for="loginEmail">email</label>
+          <div class="input-wrap">
+            <input type="email" name="email" id="loginEmail"
+                   placeholder="you@example.com"
+                   autocomplete="email" value="{{ email or '' }}" required>
+            <i class="ti ti-mail icon" aria-hidden="true"></i>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="loginPw">password</label>
+          <div class="input-wrap">
+            <input type="password" name="password" id="loginPw"
+                   placeholder="••••••••" autocomplete="current-password" required>
+            <i class="ti ti-eye icon toggle-pw" id="loginPwToggle"
+               onclick="togglePw('loginPw','loginPwToggle')"
+               aria-label="Toggle password visibility"></i>
+          </div>
+        </div>
+
+        <button type="submit" class="submit-btn">Log in &nbsp;→</button>
+      </form>
+
+      <div class="auth-divider">or</div>
+      <div class="auth-hint">
+        don't have an account? <a href="/signup">sign up first</a>
+      </div>
+    </div>
+  </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function togglePw(inputId, iconId) {
+  const input = document.getElementById(inputId);
+  const icon  = document.getElementById(iconId);
+  const show  = input.type === 'password';
+  input.type  = show ? 'text' : 'password';
+  icon.className = (show ? 'ti ti-eye-off' : 'ti ti-eye') + ' icon toggle-pw';
+}
+</script>
 {% endblock %}

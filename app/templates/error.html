@@ -1,11 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Notice · Handwriting Studio{% endblock %}
-{% block content %}
-<div class="mx-auto max-w-lg text-center">
-  <a href="/" class="text-sm text-neutral-500 hover:text-neutral-900">← Back to studio</a>
-  <div class="mt-4 rounded-xl border border-neutral-200 bg-white p-6 text-left shadow-sm">
-    <h1 class="text-lg font-semibold tracking-tight mb-2">Couldn't generate</h1>
-    <pre class="whitespace-pre-wrap text-sm text-neutral-600">{{ message }}</pre>
+{% block title %}Notice · ScriptForge{% endblock %}
+
+{% block body %}
+<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px 16px;background:var(--bg)">
+  <div style="width:100%;max-width:480px">
+    <a href="/" class="out-btn" style="margin-bottom:16px;display:inline-flex">
+      <i class="ti ti-arrow-left" style="font-size:13px" aria-hidden="true"></i> back to studio
+    </a>
+    <div class="out-card" style="margin-top:8px">
+      <div class="out-head">
+        <span class="out-title">generation notice</span>
+      </div>
+      <div style="padding:20px">
+        <div class="banner err" style="margin-bottom:0">
+          <i class="ti ti-alert-circle" style="font-size:13px;margin-right:5px" aria-hidden="true"></i>
+          <strong>Couldn't generate</strong>
+          <pre style="margin-top:8px;white-space:pre-wrap;font-family:var(--font-mono);font-size:12px;color:var(--tx2)">{{ message }}</pre>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

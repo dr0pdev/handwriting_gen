@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="shell">
+
+  <!-- ── Sidebar ── -->
+  <div class="sidebar">
+    <div class="sidebar-head">
+      <a href="/" class="logo">Script<em>Forge</em></a>
+      <button class="theme-btn" onclick="toggleTheme()" aria-label="Toggle theme">
+        <i class="ti ti-sun" id="themeIcon" style="font-size:14px" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="conn-row">
+      <div class="conn-dot {% if engine_ready|default(false) %}online{% endif %}"></div>
+      <span class="conn-txt">
+        {% if engine_ready|default(false) %}model ready{% else %}model not configured{% endif %}
+      </span>
+    </div>
+
+    <div class="hist-label">history</div>
+    <div class="hist-list">
+      {% set hist = history|default([]) %}
+      {% if hist %}
+        {% for g in hist %}
+        <a href="/generations/{{ g.id }}" class="hist-item">
+          <div class="hist-body">
+            <div class="hist-title">{{ g.prompt[:32] }}{% if g.prompt|length > 32 %}…{% endif %}</div>
+            <div class="hist-meta">{{ g.status }}</div>
+          </div>
+        </a>
+        {% endfor %}
+      {% else %}
+      <div class="hist-empty">
+        no generations yet.<br>your runs will appear here.
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- ── Main ── -->
+  <div class="main">
+    <div class="topbar">
+      <span class="topbar-title">{% block topbar_title %}{% endblock %}</span>
+      <div class="topbar-right">
+        {% if user is defined and user %}
+        <span class="user-email">{{ user.email }}</span>
+        <form action="/logout" method="post" style="display:inline">
+          <button type="submit" class="logout-btn">
+            <i class="ti ti-logout" style="font-size:12px" aria-hidden="true"></i> log out
+          </button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="content">
+      {% block content %}{% endblock %}
+    </div>
+  </div>
+
+</div>
+{% endblock %}

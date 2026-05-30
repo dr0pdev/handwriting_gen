@@ -1,29 +1,41 @@
-{% extends "base.html" %}
-{% block title %}Result · Handwriting Studio{% endblock %}
+{% extends "_app_shell.html" %}
+{% block title %}Result · ScriptForge{% endblock %}
+{% block topbar_title %}generated pages{% endblock %}
+
 {% block content %}
-<div class="mb-6 flex items-center justify-between">
-  <div>
-    <a href="/" class="text-sm text-neutral-500 hover:text-neutral-900">← Back to studio</a>
-    <h1 class="mt-1 text-xl font-semibold tracking-tight">Generated pages</h1>
+
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px">
+  <a href="/" class="out-btn">
+    <i class="ti ti-arrow-left" style="font-size:13px" aria-hidden="true"></i> back to studio
+  </a>
+  <span style="font-size:10px;color:var(--tx3);background:var(--bg3);border:0.5px solid var(--border2);border-radius:20px;padding:3px 12px">
+    {{ generation.pages|length }} page{{ 's' if generation.pages|length != 1 else '' }}
+  </span>
+</div>
+
+<div class="card" style="margin-bottom:14px;font-size:12px;line-height:1.6">
+  <span style="color:var(--tx3);font-size:10px;text-transform:uppercase;letter-spacing:0.08em">prompt</span><br>
+  <span style="color:var(--tx)">{{ generation.prompt }}</span>
+</div>
+
+{% for page in generation.pages %}
+<div class="out-card">
+  <div class="out-head">
+    <span class="out-title">page {{ loop.index }}</span>
+    <div class="out-acts">
+      <a href="/files/{{ page }}" download class="out-btn prim">
+        <i class="ti ti-download" style="font-size:13px" aria-hidden="true"></i> download
+      </a>
+    </div>
   </div>
-  <span class="rounded-full bg-neutral-100 px-3 py-1 text-xs text-neutral-600">{{ generation.pages|length }} page(s)</span>
+  <div class="canvas-area">
+    <img src="/files/{{ page }}" alt="Generated page {{ loop.index }}">
+  </div>
 </div>
+{% else %}
+<div class="card" style="color:var(--tx3);text-align:center;padding:32px">
+  no pages were produced.
+</div>
+{% endfor %}
 
-<div class="mb-6 rounded-lg border border-neutral-200 bg-white p-4 text-sm text-neutral-600">
-  <span class="font-medium text-neutral-800">Prompt:</span> {{ generation.prompt }}
-</div>
-
-<div class="space-y-6">
-  {% for page in generation.pages %}
-  <figure class="rounded-xl border border-neutral-200 bg-white p-3 shadow-sm">
-    <img src="/files/{{ page }}" alt="page {{ loop.index }}" class="w-full rounded" />
-    <figcaption class="mt-2 flex items-center justify-between text-xs text-neutral-400">
-      <span>Page {{ loop.index }}</span>
-      <a href="/files/{{ page }}" download class="font-medium text-neutral-700 hover:underline">Download</a>
-    </figcaption>
-  </figure>
-  {% else %}
-  <p class="text-sm text-neutral-400">No pages were produced.</p>
-  {% endfor %}
-</div>
 {% endblock %}
