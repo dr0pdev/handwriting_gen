@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Handwriting Studio{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="h-full bg-neutral-50 text-neutral-900 antialiased">
+  <div class="min-h-full flex flex-col">
+    <header class="border-b border-neutral-200 bg-white">
+      <div class="mx-auto max-w-5xl px-6 h-14 flex items-center justify-between">
+        <a href="/" class="font-semibold tracking-tight">✍️ Handwriting&nbsp;Studio</a>
+        {% if user %}
+        <form action="/logout" method="post">
+          <span class="text-sm text-neutral-500 mr-3">{{ user.email }}</span>
+          <button class="text-sm text-neutral-600 hover:text-neutral-900">Log out</button>
+        </form>
+        {% endif %}
+      </div>
+    </header>
+
+    <main class="flex-1 mx-auto w-full max-w-5xl px-6 py-10">
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="border-t border-neutral-200 py-6 text-center text-xs text-neutral-400">
+      Handwriting generation powered by a DiffBrush latent-diffusion model.
+    </footer>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

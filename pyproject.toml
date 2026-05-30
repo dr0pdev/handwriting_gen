@@ -24,6 +24,20 @@ dependencies = [
     "accelerate>=0.30.0",
     "wandb>=0.19.0",
     "transformers>=4.40.0",
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.29.0",
+    "jinja2>=3.1.0",
+    "python-multipart>=0.0.9",
+    "bcrypt>=4.1.0",
+    "sqlalchemy>=2.0.0",
+    "pydantic-settings>=2.2.0",
+    "itsdangerous>=2.1.0",
+    "email-validator>=2.1.0",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8.0.0",
 ]
 
 [build-system]
@@ -32,3 +46,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.uv]
 package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

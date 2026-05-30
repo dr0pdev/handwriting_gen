@@ -58,3 +58,9 @@ Thumbs.db
 *.tmp
 *.bak
 IAM/
+
+# Web app
+app.db
+*.db
+uploads/
+.env

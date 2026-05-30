@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Log in · Handwriting Studio{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-sm">
+  <h1 class="text-2xl font-semibold tracking-tight mb-1">Welcome back</h1>
+  <p class="text-sm text-neutral-500 mb-6">Log in to generate handwriting in your own style.</p>
+
+  {% if error %}
+  <div class="mb-4 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="/login" class="space-y-4 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm">
+    <div>
+      <label class="block text-sm font-medium mb-1">Email</label>
+      <input name="email" type="email" required value="{{ email or '' }}"
+             class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none" />
+    </div>
+    <div>
+      <label class="block text-sm font-medium mb-1">Password</label>
+      <input name="password" type="password" required
+             class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none" />
+    </div>
+    <button class="w-full rounded-lg bg-neutral-900 px-3 py-2 text-sm font-medium text-white hover:bg-neutral-700">Log in</button>
+  </form>
+
+  <p class="mt-4 text-center text-sm text-neutral-500">
+    No account? <a href="/signup" class="font-medium text-neutral-900 hover:underline">Sign up</a>
+  </p>
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Result · Handwriting Studio{% endblock %}
+{% block content %}
+<div class="mb-6 flex items-center justify-between">
+  <div>
+    <a href="/" class="text-sm text-neutral-500 hover:text-neutral-900">← Back to studio</a>
+    <h1 class="mt-1 text-xl font-semibold tracking-tight">Generated pages</h1>
+  </div>
+  <span class="rounded-full bg-neutral-100 px-3 py-1 text-xs text-neutral-600">{{ generation.pages|length }} page(s)</span>
+</div>
+
+<div class="mb-6 rounded-lg border border-neutral-200 bg-white p-4 text-sm text-neutral-600">
+  <span class="font-medium text-neutral-800">Prompt:</span> {{ generation.prompt }}
+</div>
+
+<div class="space-y-6">
+  {% for page in generation.pages %}
+  <figure class="rounded-xl border border-neutral-200 bg-white p-3 shadow-sm">
+    <img src="/files/{{ page }}" alt="page {{ loop.index }}" class="w-full rounded" />
+    <figcaption class="mt-2 flex items-center justify-between text-xs text-neutral-400">
+      <span>Page {{ loop.index }}</span>
+      <a href="/files/{{ page }}" download class="font-medium text-neutral-700 hover:underline">Download</a>
+    </figcaption>
+  </figure>
+  {% else %}
+  <p class="text-sm text-neutral-400">No pages were produced.</p>
+  {% endfor %}
+</div>
+{% endblock %}
