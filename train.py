@@ -84,6 +84,23 @@ def encode_to_latent(vae: nn.Module, images: torch.Tensor,
 
 
 # ---------------------------------------------------------------------------
+# Checkpoint key remapping (original DiffBrush → this codebase)
+# ---------------------------------------------------------------------------
+
+def _remap_checkpoint_keys(state: dict) -> dict:
+    rename = {
+        "mix_net.add_position1D.pe": "mix_net.pos_enc_1d.pe",
+        "mix_net.add_position2D.pe": "mix_net.pos_enc_2d.pe",
+    }
+    remapped = {}
+    for k, v in state.items():
+        k = k.replace("mix_net.Feat_Encoder.", "mix_net.feat_encoder.")
+        k = rename.get(k, k)
+        remapped[k] = v
+    return remapped
+
+
+# ---------------------------------------------------------------------------
 # Training loop
 # ---------------------------------------------------------------------------
 
@@ -107,6 +124,7 @@ def train(args):
         style_path=args.style_path or cfg.TRAIN.STYLE_PATH,
         text_path=args.label_path or cfg.TRAIN.LABEL_PATH,
         split="train",
+        img_h=cfg.TEST.IMG_H,
     )
     loader = DataLoader(
         dataset,
@@ -120,7 +138,9 @@ def train(args):
     logger.info("Dataset size: %d samples", len(dataset))
 
     # VAE (frozen)
-    vae = AutoencoderKL.from_pretrained(args.vae_path, subfolder="vae")
+    import os as _os
+    _vae_kwargs = {} if _os.path.isdir(args.vae_path) else {"subfolder": "vae"}
+    vae = AutoencoderKL.from_pretrained(args.vae_path, **_vae_kwargs)
     vae = vae.to(device)
     vae.requires_grad_(False)
     vae.eval()
@@ -149,8 +169,8 @@ def train(args):
     global_step = 0
     if args.resume:
         ckpt = torch.load(args.resume, map_location=device)
-        unet.load_state_dict(ckpt["unet"])
-        ema_unet.load_state_dict(ckpt["ema_unet"])
+        unet.load_state_dict(_remap_checkpoint_keys(ckpt["unet"]), strict=False)
+        ema_unet.load_state_dict(_remap_checkpoint_keys(ckpt["ema_unet"]), strict=False)
         start_epoch = ckpt.get("epoch", 0) + 1
         global_step = ckpt.get("global_step", 0)
         logger.info("Resumed from %s (epoch %d)", args.resume, start_epoch)

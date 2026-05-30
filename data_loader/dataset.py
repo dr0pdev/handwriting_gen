@@ -88,10 +88,12 @@ class IAMDataset(Dataset):
     """
 
     def __init__(self, image_path: str, style_path: str, text_path: str,
-                 split: str = "train", content_type: str = "unifont"):
+                 split: str = "train", content_type: str = "unifont",
+                 img_h: int = 64):
         self.image_path = image_path
         self.style_path = style_path
         self.split = split
+        self.img_h = img_h
         self.fixed_len = FIXED_LEN
         self.letters = LETTERS
 
@@ -134,6 +136,9 @@ class IAMDataset(Dataset):
         for fname in files:
             img = cv2.imread(os.path.join(style_dir, fname), flags=0)
             if img is not None:
+                h, w = img.shape[:2]
+                new_w = max(1, round(w * self.img_h / h))
+                img = cv2.resize(img, (new_w, self.img_h))
                 return img.astype(np.float32) / 255.0
         raise RuntimeError(f"Could not read any style image for writer {writer_id}")
 
@@ -173,12 +178,17 @@ class IAMDataset(Dataset):
         img_path = os.path.join(self.image_path, wid, record["image"])
         image = Image.open(img_path).convert("RGB")
 
+        # Resize to fixed height, preserving aspect ratio
+        orig_w, orig_h = image.size
+        new_w = max(1, round(orig_w * self.img_h / orig_h))
+        image = image.resize((new_w, self.img_h), Image.LANCZOS)
+
         if image.size[0] < CRITICAL_WIDTH and self.split == "train":
             img_arr = np.array(image)
             img_arr, transcr = self._concat_short_img(img_arr, transcr)
             image = Image.fromarray(img_arr)
 
-        image = _NORMALIZE(image)  # [3, H, W], values in [-1, 1]
+        image = _NORMALIZE(image)  # [3, img_h, W], values in [-1, 1]
 
         # Style reference
         style_arr = self._load_style_ref(wid)   # [H, W] float32
@@ -237,14 +247,14 @@ class IAMDataset(Dataset):
         content_ref = torch.zeros([len(batch), max_t, 16, 16], dtype=torch.float32)
 
         for i, item in enumerate(batch):
-            w_img = item["img"].shape[2]
-            imgs[i, :, :, :w_img] = item["img"]
+            w_img = min(item["img"].shape[2], FIXED_LEN)
+            imgs[i, :, :, :w_img] = item["img"][:, :, :w_img]
 
             w_sty = min(item["style"].shape[2], FIXED_LEN)
             style_ref[i, :, :, :w_sty] = item["style"][:, :, :w_sty]
 
-            w_gl = item["glyph_line"].shape[2]
-            glyph_lines[i, :, :, :w_gl] = item["glyph_line"]
+            w_gl = min(item["glyph_line"].shape[2], FIXED_LEN)
+            glyph_lines[i, :, :, :w_gl] = item["glyph_line"][:, :, :w_gl]
 
             for ti, ch in enumerate(item["content"]):
                 ci = self.letter2index[ch]

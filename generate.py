@@ -50,7 +50,17 @@ CRITICAL_WIDTH = 512
 # ---------------------------------------------------------------------------
 
 def load_style_image(path: str) -> torch.Tensor:
-    """Load a single grayscale image as a [1, H, W] float tensor."""
+    """Load a grayscale image as a [1, H, W] float tensor.
+    If path is a directory, picks a random PNG/JPG from it.
+    """
+    if os.path.isdir(path):
+        candidates = [
+            f for f in os.listdir(path)
+            if f.lower().endswith((".png", ".jpg", ".jpeg")) and not f.startswith(".")
+        ]
+        if not candidates:
+            raise FileNotFoundError(f"No images found in directory: {path}")
+        path = os.path.join(path, random.choice(candidates))
     img = cv2.imread(path, flags=0)
     if img is None:
         raise FileNotFoundError(f"Could not read style image: {path}")
@@ -151,6 +161,26 @@ def crop_to_original_width(image: Image.Image, original_text: str,
 
 
 # ---------------------------------------------------------------------------
+# Checkpoint key remapping (original DiffBrush → this codebase)
+# ---------------------------------------------------------------------------
+
+def _remap_checkpoint_keys(state: dict) -> dict:
+    """Translate original DiffBrush checkpoint key names to current model names."""
+    rename = {
+        "mix_net.add_position1D.pe": "mix_net.pos_enc_1d.pe",
+        "mix_net.add_position2D.pe": "mix_net.pos_enc_2d.pe",
+    }
+    remapped = {}
+    for k, v in state.items():
+        # Rename Feat_Encoder → feat_encoder
+        k = k.replace("mix_net.Feat_Encoder.", "mix_net.feat_encoder.")
+        # Rename positional encoding buffers
+        k = rename.get(k, k)
+        remapped[k] = v
+    return remapped
+
+
+# ---------------------------------------------------------------------------
 # Main generation loop
 # ---------------------------------------------------------------------------
 
@@ -181,12 +211,19 @@ def generate(args):
     ckpt = torch.load(args.pretrained_model, map_location=device)
     # Support both raw state_dict and full checkpoint dicts
     state = ckpt.get("unet", ckpt) if isinstance(ckpt, dict) else ckpt
-    unet.load_state_dict(state)
+    state = _remap_checkpoint_keys(state)
+    missing, unexpected = unet.load_state_dict(state, strict=False)
+    if missing:
+        logger.warning("Checkpoint missing keys (will use random init): %s", missing)
+    if unexpected:
+        logger.debug("Checkpoint has extra keys (ignored): %d keys", len(unexpected))
     logger.info("Loaded model from %s", args.pretrained_model)
     unet.eval()
 
     # Frozen VAE
-    vae = AutoencoderKL.from_pretrained(args.vae_path, subfolder="vae")
+    import os as _os
+    _vae_kwargs = {} if _os.path.isdir(args.vae_path) else {"subfolder": "vae"}
+    vae = AutoencoderKL.from_pretrained(args.vae_path, **_vae_kwargs)
     vae = vae.to(device)
     vae.requires_grad_(False)
     vae.eval()
