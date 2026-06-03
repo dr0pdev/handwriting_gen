@@ -220,23 +220,65 @@ class HandwritingEngine:
         """
         Generate one handwritten line image (PIL mode 'L') for ``text``.
 
-        With BEST_OF_N > 1, N candidates are sampled in a single diffusion
-        batch and the one whose TrOCR transcription is closest to ``text``
-        (edit distance) is returned. Each line is an independent diffusion
-        sample, so re-rolling and ranking sharply cuts dropped/garbled
-        characters -- the inference-time analogue of the paper's
-        training-time content discriminators.
+        Adaptive best-of-N: candidates are sampled in diffusion batches of
+        BEST_OF_CHUNK and OCR-ranked; as soon as one scores <= OCR_GOOD_ENOUGH
+        (normalized edit distance to ``text``), it is returned immediately.
+        Easy lines therefore cost one small chunk; only hard lines escalate
+        toward the BEST_OF_N cap. This is the inference-time analogue of the
+        paper's training-time content discriminators.
         """
-        import torchvision
         from generate import pad_text
 
-        torch = self._torch
         s = self.settings
-        n = max(1, int(s.BEST_OF_N))
+        n_cap = max(1, int(s.BEST_OF_N))
+        chunk = max(1, min(int(s.BEST_OF_CHUNK), n_cap))
 
         stripped = text.strip()
         padded = pad_text(stripped)
         content = self._get_content(padded).to(self._device)   # [1, T, 16, 16]
+
+        if n_cap == 1:
+            return self._sample_candidates(1, style_tensor, content,
+                                           stripped, padded)[0]
+
+        want = _norm_text(stripped)
+        best_img, best_score = None, float("inf")
+        drawn = 0
+        while drawn < n_cap:
+            k = min(chunk, n_cap - drawn)
+            candidates = self._sample_candidates(k, style_tensor, content,
+                                                 stripped, padded)
+            drawn += k
+
+            texts = self._ocr_texts(candidates, target_chars=len(stripped))
+            if texts is None:           # ranking unavailable -> first sample
+                return best_img if best_img is not None else candidates[0]
+
+            scores = [
+                _levenshtein(want, _norm_text(got)) / max(1, len(want))
+                for got in texts
+            ]
+            i = min(range(len(scores)), key=scores.__getitem__)
+            if scores[i] < best_score:
+                best_img, best_score = candidates[i], scores[i]
+
+            logger.info(
+                "best-of %r: drawn=%d/%d chunk_scores=%s best=%.2f",
+                stripped[:30], drawn, n_cap,
+                [f"{x:.2f}" for x in scores], best_score,
+            )
+            if best_score <= s.OCR_GOOD_ENOUGH:
+                break
+
+        return best_img
+
+    def _sample_candidates(self, n: int, style_tensor, content,
+                           stripped: str, padded: str) -> list:
+        """Sample n line images in one diffusion batch; trim + binarize each."""
+        import torchvision
+
+        torch = self._torch
+        s = self.settings
 
         h_lat = style_tensor.shape[2] // 8
         w_lat = self._fixed_len // 8
@@ -250,61 +292,36 @@ class HandwritingEngine:
         )
 
         to_pil = torchvision.transforms.ToPILImage()
-        candidates = []
+        out = []
         for i in range(n):
             img = to_pil(sampled[i]).convert("L")
             img = trim_to_first_occurrence(img, len(stripped), len(padded))
-            candidates.append(_binarize_line(img))
+            out.append(_binarize_line(img))
+        return out
 
-        if n == 1:
-            return candidates[0]
-        return self._pick_best_by_ocr(candidates, stripped)
-
-    # ------------------------------------------------------------------
-    # Best-of-N OCR ranking
-    # ------------------------------------------------------------------
-
-    def _pick_best_by_ocr(self, candidates: list, target: str) -> Image.Image:
-        """Return the candidate whose OCR transcription is closest to target."""
-        texts = self._ocr_texts(candidates)
-        if texts is None:
-            return candidates[0]
-        want = _norm_text(target)
-        scores = [
-            _levenshtein(want, _norm_text(got)) / max(1, len(want))
-            for got in texts
-        ]
-        best = min(range(len(scores)), key=scores.__getitem__)
-        logger.info(
-            "best-of-%d %r: scores=%s picked=#%d (%r)",
-            len(candidates), target[:30],
-            [f"{x:.2f}" for x in scores], best, texts[best][:40],
-        )
-        return candidates[best]
-
-    def _ocr_texts(self, images: list) -> list | None:
+    def _ocr_texts(self, images: list, target_chars: int = 96) -> list | None:
         """Transcribe candidate line images with TrOCR. None if unavailable."""
         if self._ocr_failed:
             return None
         try:
             if self._ocr_model is None:
                 from transformers import TrOCRProcessor, VisionEncoderDecoderModel
-                logger.info("Loading TrOCR ranker (microsoft/trocr-base-handwritten)...")
-                self._ocr_processor = TrOCRProcessor.from_pretrained(
-                    "microsoft/trocr-base-handwritten"
-                )
+                name = self.settings.OCR_MODEL
+                logger.info("Loading TrOCR ranker (%s)...", name)
+                self._ocr_processor = TrOCRProcessor.from_pretrained(name)
                 self._ocr_model = (
-                    VisionEncoderDecoderModel.from_pretrained(
-                        "microsoft/trocr-base-handwritten"
-                    )
+                    VisionEncoderDecoderModel.from_pretrained(name)
                     .to(self._device)
                     .eval()
                 )
             pixel = self._ocr_processor(
                 images=[im.convert("RGB") for im in images], return_tensors="pt"
             ).pixel_values.to(self._device)
+            # Autoregressive decoding is per-token; don't let it run far past
+            # the target's length (~3 chars/token, plus slack).
+            max_tokens = max(16, target_chars // 2)
             with self._torch.no_grad():
-                ids = self._ocr_model.generate(pixel, max_new_tokens=96)
+                ids = self._ocr_model.generate(pixel, max_new_tokens=max_tokens)
             return self._ocr_processor.batch_decode(ids, skip_special_tokens=True)
         except Exception:  # noqa: BLE001 -- ranking is best-effort by design
             logger.exception("TrOCR ranking unavailable; using first candidate")

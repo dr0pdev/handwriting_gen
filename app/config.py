@@ -35,11 +35,17 @@ class Settings(BaseSettings):
     ETA: float = 0.0
     MAX_LINE_CHARS: int = 48
     LINES_PER_PAGE: int = 24
-    # Candidates sampled per line (in one diffusion batch); the one whose
-    # TrOCR transcription best matches the target text is kept. 1 = off
-    # (single sample, no OCR model loaded). Higher = better content accuracy,
-    # slower generation.
+    # Max candidates sampled per line. Candidates are generated in small
+    # diffusion batches and OCR-ranked; sampling STOPS EARLY as soon as one
+    # scores <= OCR_GOOD_ENOUGH, so this is a cap, not a fixed cost (most
+    # lines finish after the first chunk). 1 = off (no OCR model loaded).
     BEST_OF_N: int = 10
+    # Candidates per diffusion batch when escalating toward BEST_OF_N.
+    BEST_OF_CHUNK: int = 3
+    # Normalized edit distance at which a candidate is accepted immediately.
+    OCR_GOOD_ENOUGH: float = 0.05
+    # HuggingFace model used to rank candidates.
+    OCR_MODEL: str = "microsoft/trocr-base-handwritten"
 
     def resolve(self, path: str) -> Path:
         """Resolve a (possibly relative) configured path against the repo root."""
