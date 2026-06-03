@@ -19,7 +19,13 @@
   const genForm = document.getElementById('generate-form');
   const genBtn  = document.getElementById('genBtn');
   if (genForm && genBtn) {
-    genForm.addEventListener('submit', () => {
+    genForm.addEventListener('submit', (e) => {
+      const anyChecked = document.querySelector('.sample-radio:checked');
+      if (document.querySelector('.sample-radio') && !anyChecked) {
+        e.preventDefault();
+        alert('Select at least one handwriting sample.');
+        return;
+      }
       genBtn.disabled = true;
       genBtn.textContent = 'Generating… (this can take a minute)';
       genBtn.style.fontStyle = 'normal';

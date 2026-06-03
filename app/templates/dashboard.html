@@ -9,7 +9,7 @@
   'empty_upload':    'The uploaded file was empty.',
   'upload_too_large':'That file is too large (max 10 MB).',
   'bad_image':       'Could not read that image. Please upload a PNG or JPG.',
-  'invalid_sample':  'Please select one of your handwriting samples.',
+  'invalid_sample':  'Please select at least one of your handwriting samples.',
   'empty_prompt':    'Please type some text to generate.',
 } %}
 {% if error %}
@@ -54,11 +54,11 @@
     {# Existing samples #}
     {% if samples %}
     <div class="sample-section">
-      <div class="card-lbl" style="margin-bottom:8px">select style</div>
+      <div class="card-lbl" style="margin-bottom:8px">select style — pick several from the same writer for better results</div>
       <div class="sample-list" id="sampleList">
         {% for s in samples %}
         <label class="sample-item {% if loop.first %}selected{% endif %}" id="sampleItem{{ s.id }}">
-          <input form="generate-form" type="radio" name="sample_id" value="{{ s.id }}"
+          <input form="generate-form" type="checkbox" name="sample_ids" value="{{ s.id }}"
                  class="sample-radio" {% if loop.first %}checked{% endif %}
                  onchange="highlightSample({{ s.id }})">
           <img src="/files/{{ s.filename }}" alt="Sample {{ loop.index }}" class="sample-img">

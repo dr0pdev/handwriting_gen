@@ -329,21 +329,28 @@ class HandwritingEngine:
             return None
 
     def generate_page(
-        self, prompt: str, style_path: str | Path, out_dir: str | Path
+        self,
+        prompt: str,
+        style_path: str | Path | list[str | Path],
+        out_dir: str | Path,
     ) -> list[Path]:
         """
         Generate full pages for ``prompt`` in the style of ``style_path``.
 
+        ``style_path`` may be a single image or a list of images from the same
+        writer; multiple images are concatenated horizontally (widest first,
+        capped at the model's reference width) so the style encoder sees more
+        of the writer's letterforms in one pass.
+
         Saves one PNG per page under ``out_dir`` and returns their paths.
         """
         self.load()
-        from generate import load_style_image
 
         s = self.settings
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
 
-        style_tensor = load_style_image(str(style_path)).unsqueeze(0).to(self._device)
+        style_tensor = self._load_style_tensor(style_path)
 
         lines = wrap_text(
             prompt, max_chars=s.MAX_LINE_CHARS, allowed=set(self._letters)
@@ -366,6 +373,41 @@ class HandwritingEngine:
             page.save(p)
             paths.append(p)
         return paths
+
+    def _load_style_tensor(self, style_path: str | Path | list[str | Path]):
+        """Load one or more style images into a [1, 1, 64, W] tensor."""
+        from generate import load_style_image
+
+        from app.preprocess import TARGET_HEIGHT, combine_style_arrays
+
+        paths = (
+            [style_path]
+            if isinstance(style_path, (str, Path))
+            else list(style_path)
+        )
+        if len(paths) == 1:
+            return load_style_image(str(paths[0])).unsqueeze(0).to(self._device)
+
+        arrays = []
+        for p in paths:
+            img = cv2.imread(str(p), flags=0)
+            if img is None:
+                logger.warning("Skipping unreadable style image: %s", p)
+                continue
+            h, w = img.shape[:2]
+            if h != TARGET_HEIGHT:  # defensive; uploads are already 64-tall
+                new_w = max(1, round(w * TARGET_HEIGHT / h))
+                img = cv2.resize(img, (new_w, TARGET_HEIGHT),
+                                 interpolation=cv2.INTER_AREA)
+            arrays.append(img)
+
+        combined = combine_style_arrays(arrays, max_width=self._fixed_len)
+        logger.info("Combined %d style samples -> %dpx-wide reference",
+                    len(arrays), combined.shape[1])
+        tensor = self._torch.from_numpy(
+            combined.astype("float32") / 255.0
+        ).unsqueeze(0).unsqueeze(0)
+        return tensor.to(self._device)
 
 
 # --- Module-level singleton -------------------------------------------------

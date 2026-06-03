@@ -45,3 +45,39 @@ def preprocess_style_image(file_bytes: bytes, target_height: int = TARGET_HEIGHT
         img = cv2.bitwise_not(img)
 
     return Image.fromarray(img, mode="L")
+
+
+def combine_style_arrays(
+    arrays: list[np.ndarray], gap: int = 24, max_width: int = 1024
+) -> np.ndarray:
+    """
+    Concatenate same-height grayscale style images horizontally into one wide
+    reference, separated by white gaps and cropped to ``max_width``.
+
+    Multiple samples give the style encoder more letterform coverage in a
+    single pass. Horizontal concatenation is in-distribution: the training
+    loader builds style references the same way (IAMDataset._concat_short_img),
+    and wider references condition better (see CRITICAL_WIDTH in generate.py).
+
+    Widest samples go first so coverage is maximized before the width cap.
+
+    Raises ValueError if no usable arrays are given or heights differ.
+    """
+    arrays = [a for a in arrays if a is not None and a.size > 0]
+    if not arrays:
+        raise ValueError("No style images to combine.")
+    heights = {a.shape[0] for a in arrays}
+    if len(heights) != 1:
+        raise ValueError(f"Style images must share a height, got {sorted(heights)}.")
+
+    h = arrays[0].shape[0]
+    ordered = sorted(arrays, key=lambda a: a.shape[1], reverse=True)
+    gap_col = np.full((h, gap), 255, dtype=ordered[0].dtype)
+
+    pieces: list[np.ndarray] = []
+    for i, a in enumerate(ordered):
+        if i:
+            pieces.append(gap_col)
+        pieces.append(a)
+    combined = np.concatenate(pieces, axis=1)
+    return combined[:, :max_width]
