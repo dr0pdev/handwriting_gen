@@ -15,14 +15,58 @@ import logging
 from pathlib import Path
 from threading import Lock
 
+import cv2
+import numpy as np
 from PIL import Image
 
 from app.config import Settings
-from app.page_compose import compose_pages, wrap_text
+from app.page_compose import compose_pages, trim_to_first_occurrence, wrap_text
 
 logger = logging.getLogger(__name__)
 
 WRITER_NUMS = 496  # matches generate.py
+
+
+def _norm_text(s: str) -> str:
+    """Normalize text for OCR comparison: lowercase, alnum+spaces, collapsed."""
+    cleaned = "".join(c if (c.isalnum() or c.isspace()) else " " for c in s.lower())
+    return " ".join(cleaned.split())
+
+
+def _levenshtein(a: str, b: str) -> int:
+    """Edit distance via the classic two-row DP (lines are <= ~61 chars)."""
+    if a == b:
+        return 0
+    if not a or not b:
+        return len(a) + len(b)
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, start=1):
+        cur = [i]
+        for j, cb in enumerate(b, start=1):
+            cur.append(min(
+                prev[j] + 1,        # deletion
+                cur[j - 1] + 1,     # insertion
+                prev[j - 1] + (ca != cb),  # substitution
+            ))
+        prev = cur
+    return prev[-1]
+
+
+def _binarize_line(img: Image.Image) -> Image.Image:
+    """
+    Clean up a VAE-decoded line image with Otsu binarization.
+
+    NOTE: this is applied to the generated OUTPUT only -- never to the style
+    input (see app/preprocess.py for why binarizing the input is harmful).
+    The VAE decode leaves soft gray midtones and faint background patches;
+    binarizing yields crisp black-on-white ink.
+    """
+    arr = np.array(img.convert("L"))
+    _, binary = cv2.threshold(arr, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    # If the background came out black (inverted), flip it.
+    if (binary == 0).mean() > 0.5:
+        binary = cv2.bitwise_not(binary)
+    return Image.fromarray(binary, mode="L")
 
 
 class EngineUnavailable(RuntimeError):
@@ -46,6 +90,10 @@ class HandwritingEngine:
         self._letter2index = None
         self._letters = None
         self._fixed_len = None
+        # TrOCR ranker for best-of-N (lazy; only loaded when BEST_OF_N > 1)
+        self._ocr_processor = None
+        self._ocr_model = None
+        self._ocr_failed = False
 
     # ------------------------------------------------------------------
     # Asset checks + loading
@@ -169,26 +217,99 @@ class HandwritingEngine:
         )
 
     def generate_line(self, text: str, style_tensor) -> Image.Image:
-        """Generate one handwritten line image (PIL mode 'L') for ``text``."""
+        """
+        Generate one handwritten line image (PIL mode 'L') for ``text``.
+
+        With BEST_OF_N > 1, N candidates are sampled in a single diffusion
+        batch and the one whose TrOCR transcription is closest to ``text``
+        (edit distance) is returned. Each line is an independent diffusion
+        sample, so re-rolling and ranking sharply cuts dropped/garbled
+        characters -- the inference-time analogue of the paper's
+        training-time content discriminators.
+        """
         import torchvision
-        from generate import crop_to_original_width, pad_text
+        from generate import pad_text
 
         torch = self._torch
         s = self.settings
+        n = max(1, int(s.BEST_OF_N))
 
-        padded = pad_text(text)
-        content = self._get_content(padded).to(self._device)
+        stripped = text.strip()
+        padded = pad_text(stripped)
+        content = self._get_content(padded).to(self._device)   # [1, T, 16, 16]
 
         h_lat = style_tensor.shape[2] // 8
         w_lat = self._fixed_len // 8
-        x = torch.randn(1, 4, h_lat, w_lat, device=self._device)
+        x = torch.randn(n, 4, h_lat, w_lat, device=self._device)
+        styles = style_tensor.repeat(n, 1, 1, 1)
+        contents = content.repeat(n, 1, 1, 1)
 
         sampled = self._diffusion.ddim_sample(
-            self._unet, self._vae, 1, x, style_tensor, content,
+            self._unet, self._vae, n, x, styles, contents,
             sampling_timesteps=s.SAMPLING_TIMESTEPS, eta=s.ETA,
         )
-        img = torchvision.transforms.ToPILImage()(sampled[0]).convert("L")
-        return crop_to_original_width(img, text, padded)
+
+        to_pil = torchvision.transforms.ToPILImage()
+        candidates = []
+        for i in range(n):
+            img = to_pil(sampled[i]).convert("L")
+            img = trim_to_first_occurrence(img, len(stripped), len(padded))
+            candidates.append(_binarize_line(img))
+
+        if n == 1:
+            return candidates[0]
+        return self._pick_best_by_ocr(candidates, stripped)
+
+    # ------------------------------------------------------------------
+    # Best-of-N OCR ranking
+    # ------------------------------------------------------------------
+
+    def _pick_best_by_ocr(self, candidates: list, target: str) -> Image.Image:
+        """Return the candidate whose OCR transcription is closest to target."""
+        texts = self._ocr_texts(candidates)
+        if texts is None:
+            return candidates[0]
+        want = _norm_text(target)
+        scores = [
+            _levenshtein(want, _norm_text(got)) / max(1, len(want))
+            for got in texts
+        ]
+        best = min(range(len(scores)), key=scores.__getitem__)
+        logger.info(
+            "best-of-%d %r: scores=%s picked=#%d (%r)",
+            len(candidates), target[:30],
+            [f"{x:.2f}" for x in scores], best, texts[best][:40],
+        )
+        return candidates[best]
+
+    def _ocr_texts(self, images: list) -> list | None:
+        """Transcribe candidate line images with TrOCR. None if unavailable."""
+        if self._ocr_failed:
+            return None
+        try:
+            if self._ocr_model is None:
+                from transformers import TrOCRProcessor, VisionEncoderDecoderModel
+                logger.info("Loading TrOCR ranker (microsoft/trocr-base-handwritten)...")
+                self._ocr_processor = TrOCRProcessor.from_pretrained(
+                    "microsoft/trocr-base-handwritten"
+                )
+                self._ocr_model = (
+                    VisionEncoderDecoderModel.from_pretrained(
+                        "microsoft/trocr-base-handwritten"
+                    )
+                    .to(self._device)
+                    .eval()
+                )
+            pixel = self._ocr_processor(
+                images=[im.convert("RGB") for im in images], return_tensors="pt"
+            ).pixel_values.to(self._device)
+            with self._torch.no_grad():
+                ids = self._ocr_model.generate(pixel, max_new_tokens=96)
+            return self._ocr_processor.batch_decode(ids, skip_special_tokens=True)
+        except Exception:  # noqa: BLE001 -- ranking is best-effort by design
+            logger.exception("TrOCR ranking unavailable; using first candidate")
+            self._ocr_failed = True
+            return None
 
     def generate_page(
         self, prompt: str, style_path: str | Path, out_dir: str | Path

@@ -88,22 +88,26 @@ def test_preprocess_height_and_aspect():
     assert abs(out.width - expected_w) <= 1
 
 
-def test_preprocess_is_binary_white_background():
-    # Dark text strokes on a light background.
+def test_preprocess_keeps_continuous_grayscale():
+    # The style encoder was trained on continuous IAM grayscale; binarizing
+    # the style input destroys style transfer. Output must NOT be binary.
     src = np.full((100, 400), 230, dtype=np.uint8)
     src[40:60, 50:350] = 20
+    # Soft anti-aliased edges (gray midtones) like a real scan.
+    src[38:40, 50:350] = 120
+    src[60:62, 50:350] = 120
     out = np.array(preprocess_style_image(_encode(src)))
-    assert set(np.unique(out)).issubset({0, 255})
-    # Background (white) dominates.
-    assert (out == 255).mean() > 0.5
+    assert len(np.unique(out)) > 2, "preprocess must preserve gray midtones"
+    # Background (light) dominates.
+    assert (out > 128).mean() > 0.5
 
 
 def test_preprocess_inverts_dark_background():
-    # Light text on a dark background should be flipped to white background.
+    # Light text on a mostly-dark photo should be flipped to a light background.
     src = np.full((100, 400), 20, dtype=np.uint8)
     src[40:60, 50:350] = 230
     out = np.array(preprocess_style_image(_encode(src)))
-    assert (out == 255).mean() > 0.5
+    assert (out > 128).mean() > 0.5
 
 
 def test_preprocess_rejects_garbage():

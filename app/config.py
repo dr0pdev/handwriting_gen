@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     ETA: float = 0.0
     MAX_LINE_CHARS: int = 48
     LINES_PER_PAGE: int = 24
+    # Candidates sampled per line (in one diffusion batch); the one whose
+    # TrOCR transcription best matches the target text is kept. 1 = off
+    # (single sample, no OCR model loaded). Higher = better content accuracy,
+    # slower generation.
+    BEST_OF_N: int = 10
 
     def resolve(self, path: str) -> Path:
         """Resolve a (possibly relative) configured path against the repo root."""
